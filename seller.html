@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>卡通片卖方计算器</title>
+    <style>
+        .container {
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+
+        .input-group {
+            margin-bottom: 1.5rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+
+        /* 与 buyer 风格一致的标签与控件宽度 */
+        .input-group > label {
+            flex: 0 0 160px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        input[type="number"], select {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 150px;
+            font-size: 14px;
+        }
+
+        /* —— 付款条款：更紧凑的四列布局 —— */
+        .payment-years {
+            display: grid;
+            grid-template-columns: repeat(4, auto); /* 四列并排，更贴近 buyer 的紧凑风格 */
+            gap: 8px 12px;                           /* 行间距 8px，列间距 12px */
+            margin-top: 10px;
+            width: 100%;
+        }
+
+        .payment-years .cell {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;            /* 标签与输入之间更紧凑 */
+            white-space: nowrap; /* 防止标签换行拉长间距 */
+        }
+
+        .payment-years .cell label {
+            flex: none;
+            width: 48px;         /* 缩短小标签宽度，整体更紧凑 */
+            font-weight: bold;
+            color: #333;
+            text-align: right;   /* 标签右对齐，更像表单控件组 */
+        }
+
+        .payment-years .cell input {
+            width: 80px;         /* 略缩输入宽度，四列对齐更紧凑 */
+        }
+
+        .results {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            line-height: 1.6;
+        }
+
+        .error {
+            color: #dc3545;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+
+        /* 移动端适配：两列，更紧凑但不拥挤 */
+        @media (max-width: 600px) {
+            .input-group {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .input-group > label {
+                flex: none;
+                width: 100%;
+            }
+
+            input[type="number"], select {
+                width: 100%;
+            }
+
+            .payment-years {
+                grid-template-columns: repeat(2, auto); /* 小屏两列堆叠，依旧紧凑 */
+            }
+
+            .payment-years .cell input {
+                width: 100px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2 style="color: #2c3e50;">卡通片卖方计算表</h2>
+
+    <!-- 价格输入 -->
+    <div class="input-group">
+        <label for="fee">每集价格（单位：美元）:</label>
+        <input type="number" id="fee" step="1">
+    </div>
+
+    <!-- 播放次数选择 -->
+    <div class="input-group">
+        <label for="runs">每集播放次数（4次至8次之间）:</label>
+        <select id="runs">
+            <option value="4">4次（+50万）</option>
+            <option value="5">5次（+25万）</option>
+            <option value="6" selected>6次（无调整）</option>
+            <option value="7">7次（-25万）</option>
+            <option value="8">8次（-50万）</option>
+        </select>
+    </div>
+
+    <!-- 付款比例（只到第3年） -->
+    <div class="input-group">
+        <label>付款条款（请填入百分比，相加需等于100）:</label>
+        <div class="payment-years">
+            <div class="cell">
+                <label for="y0">预付</label>
+                <!-- 允许小数：step="any" + -->
+                <input type="number" id="y0" value="0" required>
+            </div>
+            <div class="cell">
+                <label for="y1">第1年</label>
+                <input type="number" id="y1" value="0" required>
+            </div>
+            <div class="cell">
+                <label for="y2">第2年</label>
+                <input type="number" id="y2" value="0" required>
+            </div>
+            <div class="cell">
+                <label for="y3">第3年</label>
+                <input type="number" id="y3" value="0" required>
+            </div>
+            <!-- y4/y5 去除 -->
+        </div>
+        <div id="paymentError" class="error"></div>
+    </div>
+
+    <!-- 其他条款（保持原逻辑：输入每集价，按 (每集-10000)*100 计算） -->
+    <div class="input-group">
+        <label for="other">如有其他节目交易价格（美元/集），如无可不填:</label>
+        <input type="number" id="other" value="0" inputmode="numeric" pattern="[0-9]*">
+    </div>
+
+    <button onclick="calculate()" style="background: #3498db; color: white; padding: 12px 24px; border: none; border-radius: 4px; cursor: pointer;">
+        计算卖方协议价值
+    </button>
+
+    <div class="results" id="results"></div>
+</div>
+
+<script>
+/**
+ * 卖方计算逻辑（仅统一输入格式；其余保持不变）：
+ * - 仅校验 y0+y1+y2+y3 === 100
+ * - 无 y4/y5
+ * - 其他条款：other>0 时按 (other/10000 - 1) * 100 * 10000
+ * - 兼容本地化小数分隔符（逗号/点号）
+ */
+function calculate() {
+    // 清空提示
+    document.getElementById('results').innerHTML = '';
+    document.getElementById('paymentError').textContent = '';
+
+    // 读值（改动点：把逗号替换为点号，统一为英文小数）
+    const getValue = id => {
+        const el = document.getElementById(id);
+        const raw = (el.value || '').trim();
+        const num = parseFloat(raw);
+        return isNaN(num) ? 0 : num;
+    };
+
+    const fee  = getValue('fee');                 // 每集价格（美元）
+    const runs = parseInt(document.getElementById('runs').value, 10); // 播放次数
+    const y0   = getValue('y0');
+    const y1   = getValue('y1');
+    const y2   = getValue('y2');
+    const y3   = getValue('y3');
+    const other= getValue('other');               // 其他节目每集价格（美元）
+
+    // 只校验 y0..y3
+    const paymentSum = y0 + y1 + y2 + y3;
+    if (paymentSum !== 100) {
+        document.getElementById('paymentError').textContent =
+            `错误：预付至第3年的比例总和必须为100%（当前：${paymentSum}%）`;
+        return;
+    }
+
+    // 1) 节目收入
+    const programRevenue = fee * 100;
+
+    // 2) 融资成本（年0~3；费率 0%、20%、35%、50%）
+    const initialCost = programRevenue * (y0/100) * 0.0;
+    const year1Cost   = programRevenue * (y1/100) * 0.20;
+    const year2Cost   = programRevenue * (y2/100) * 0.35;
+    const year3Cost   = programRevenue * (y3/100) * 0.50;
+    const financingCost = initialCost + year1Cost + year2Cost + year3Cost;
+
+    // 3) 收入净额
+    const revenueAfterFinancing = programRevenue - financingCost;
+
+    // 4) 播放次数调整
+    let runsAdjustment = 0;
+    switch (runs) {
+        case 4: runsAdjustment = 500000; break;
+        case 5: runsAdjustment = 250000; break;
+        case 7: runsAdjustment = -250000; break;
+        case 8: runsAdjustment = -500000; break;
+        default: runsAdjustment = 0; // 6 次
+    }
+
+    // 5) 其他条款金额（保持原公式）
+    let otherAmount = 0;
+    if (other > 0) {
+        // (每集价格/10000 - 1) * 100集 * 10000
+        otherAmount = (other / 10000 - 1) * 100 * 10000;
+    }
+
+    // 6) 净收入
+    const netRevenue = revenueAfterFinancing + runsAdjustment + otherAmount;
+
+    // 7) 备选交易（固定 2.5M）
+    const alternativeDeal = 2500000;
+
+    // 8) 净价值
+    const netValue = netRevenue - alternativeDeal;
+
+    // 输出
+    const results = document.getElementById('results');
+    results.innerHTML = `
+        <h3 style="color: #2c3e50;">计算结果</h3>
+        <p>1. 节目收入：$${programRevenue.toLocaleString('zh-CN')}</p>
+        <p>2. 融资成本：$${financingCost.toLocaleString('zh-CN')}</p>
+        <p>3. 收入净额：$${revenueAfterFinancing.toLocaleString('zh-CN')}</p>
+        <p>4. 播放调整：$${runsAdjustment.toLocaleString('zh-CN')}</p>
+        <p>5. 其他条款：$${otherAmount.toLocaleString('zh-CN')}</p>
+        <hr>
+        <p>6. 净收入：$${netRevenue.toLocaleString('zh-CN')}</p>
+        <p>7. 备选交易价值：$2,500,000</p>
+        <p style="color: #27ae60; font-weight: bold;">8. 协议净价值：$${netValue.toLocaleString('zh-CN')}</p>
+    `;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>卡通片买方计算器</title>
+    <style>
+        .container {
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+        
+        .input-group {
+            margin-bottom: 1.5rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        label {
+            flex: 0 0 160px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        input, select {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 150px;
+            font-size: 14px;
+        }
+        
+        .payment-years {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .results {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            line-height: 1.6;
+        }
+        
+        .error {
+            color: #dc3545;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+
+        /* 移动端适配 */
+        @media (max-width: 600px) {
+            .input-group {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            
+            label {
+                flex: none;
+                width: 100%;
+            }
+            
+            input, select {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2 style="color: #2c3e50;">卡通片买方计算表</h2>
+        
+        <!-- 价格输入 -->
+        <div class="input-group">
+            <label for="fee">每集价格（单位：美元）:</label>
+            <input type="number" id="fee" step="1">
+        </div>
+        
+        <!-- 播放次数选择 -->
+        <div class="input-group">
+            <label for="runs">每集播放次数（4次至8次之间）:</label>
+            <select id="runs">
+                <option value="4">4次（-168万）</option>
+                <option value="5">5次（-84万）</option>
+                <option value="6" selected>6次（无调整）</option>
+                <option value="7">7次（+84万）</option>
+                <option value="8">8次（+168万）</option>
+            </select>
+        </div>
+        
+        <!-- 付款条款 -->
+        <div class="input-group">
+            <label>付款条款（请填入百分比，相加需等于100）:</label>
+            <div class="payment-years">
+                <div><label>预付款:</label> <input type="number" id="y0" value="0" required></div>
+                <div><label>第1年:</label> <input type="number" id="y1" value="0" required></div>
+                <div><label>第2年:</label> <input type="number" id="y2" value="0" required></div>
+                <div><label>第3年:</label> <input type="number" id="y3" value="0" required></div>
+                <div><label>第4年:</label> <input type="number" id="y4" value="0" required></div>
+                <div><label>第5年:</label> <input type="number" id="y5" value="0" required></div>
+            </div>
+            <div id="paymentError" class="error"></div>
+        </div>
+        
+        <!-- 其他条款 -->
+        <div class="input-group">
+            <label for="other">如有其他节目交易价格（美元/集），如无可不填:</label>
+            <input type="number" id="other" value="0">
+        </div>
+        
+        <button onclick="calculate()" style="background: #3498db; color: white; padding: 12px 24px; border: none; border-radius: 4px; cursor: pointer;">
+            计算买方协议价值
+        </button>
+        
+        <div class="results" id="results"></div>
+    </div>
+
+<script>
+/**
+ * 买方专用计算函数
+ * 包含完整的计算逻辑和输入验证
+ */
+function calculate() {
+    // 清空错误提示和结果
+    document.getElementById('results').innerHTML = '';
+    document.getElementById('paymentError').textContent = '';
+    
+    // 获取输入值（带默认值）
+    const getValue = id => parseFloat(document.getElementById(id).value) || 0;
+    
+    const fee = getValue('fee');        // 每集价格
+    const runs = parseInt(document.getElementById('runs').value); // 播放次数
+    const y0 = getValue('y0');         // 预付款比例
+    const y1 = getValue('y1');         // 第1年比例
+    const y2 = getValue('y2');         // 第2年比例
+    const y3 = getValue('y3');         // 第3年比例
+    const y4 = getValue('y4');         // 第4年比例
+    const y5 = getValue('y5');         // 第5年比例
+    const other = getValue('other');    // 其他条款金额
+
+    // 验证付款比例总和为100%
+    const paymentSum = y0 + y1 + y2 + y3 + y4 + y5;
+    if(paymentSum !== 100) {
+        document.getElementById('paymentError').textContent = 
+            `错误：付款比例总和必须为100%（当前：${paymentSum}%）`;
+        return;
+    }
+
+    // ========== 核心计算逻辑 ==========
+    
+    // 1. 基础广告收入（固定840万美元）
+    const baseAdvertisingRevenue = 8400000;
+    
+    // 2. 播放次数调整（美元）
+    let runsAdjustment = 0;
+    switch(runs) {
+        case 4: runsAdjustment = -1680000; break;  // 播放4次 -168万
+        case 5: runsAdjustment = -840000; break;   // 播放5次 -84万
+        case 7: runsAdjustment = 840000; break;    // 播放7次 +84万
+        case 8: runsAdjustment = 1680000; break;   // 播放8次 +168万
+    }
+    
+    // 3. 总购买价格（美元）
+    const totalPurchasePrice = fee * 100;
+    
+    // 4. 付款节省额（美元）
+    const initialSaving = totalPurchasePrice * (y0/100) * 0.0;  // 预付款无融资成本
+    const year1Saving = totalPurchasePrice * (y1/100) * 0.1;    // 第1年10%成本
+    const year2Saving = totalPurchasePrice * (y2/100) * 0.2;    // 第2年20%成本
+    const year3Saving = totalPurchasePrice * (y3/100) * 0.3;    // 第3年30%成本
+    const year4Saving = totalPurchasePrice * (y4/100) * 0.4;    // 第4年40%成本
+    const year5Saving = totalPurchasePrice * (y5/100) * 0.5;    // 第5年50%成本
+    
+    const paymentSavings = initialSaving + year1Saving + year2Saving + year3Saving + year4Saving + year5Saving;
+    
+    // 5. 其他条款金额（直接使用输入值）
+    let otherAmount = 0;
+    if (other > 0) {
+    // 其他协议公式: (20000 - 每集价格) * 100
+    otherAmount = (20000 - other) * 100;
+    }
+
+    
+    // 6. 净收入（美元）
+    const netRevenue = baseAdvertisingRevenue + runsAdjustment - totalPurchasePrice + paymentSavings + otherAmount;
+    
+    // 7. 备选交易价值（固定300万美元）
+    const alternativeDeal = 3000000;
+    
+    // 8. 协议净价值（美元）
+    const netValue = netRevenue - alternativeDeal;
+
+    // ========== 结果显示 ==========
+    const results = document.getElementById('results');
+    results.innerHTML = `
+        <h3 style="color: #2c3e50;">计算结果</h3>
+        <p>1. 基础广告收入：$${baseAdvertisingRevenue.toLocaleString('zh-CN')}</p>
+        <p>2. 播放调整：$${runsAdjustment.toLocaleString('zh-CN')}</p>
+        <p>3. 总购买价格：$${totalPurchasePrice.toLocaleString('zh-CN')}</p>
+        <p>4. 付款节省额：$${paymentSavings.toLocaleString('zh-CN')}</p>
+        <p>5. 其他条款：$${otherAmount.toLocaleString('zh-CN')}</p>
+        <hr>
+        <p>6. 净收入：$${netRevenue.toLocaleString('zh-CN')}</p>
+        <p>7. 备选交易价值：$3,000,000</p>
+        <p style="color: #27ae60; font-weight: bold;">8. 协议净价值：$${netValue.toLocaleString('zh-CN')}</p>
+    `;
+}
+</script>
+</body>
+</html>
